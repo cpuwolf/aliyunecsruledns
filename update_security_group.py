@@ -9,6 +9,8 @@ import os
 import sys
 import socket
 import requests
+import time
+import signal
 from typing import Optional
 
 try:
@@ -365,9 +367,74 @@ class SecurityGroupUpdater:
             return False
 
 
+# 全局变量，用于信号处理
+_running = True
+
+
+def signal_handler(signum, frame):
+    """信号处理函数，用于优雅退出"""
+    global _running
+    print("\n收到退出信号，正在停止...")
+    _running = False
+
+
+def run_update(args):
+    """
+    执行一次更新操作
+    
+    Args:
+        args: 命令行参数对象
+        
+    Returns:
+        0 表示成功，1 表示失败
+    """
+    try:
+        # 获取 IP 地址（优先使用 DNS 解析，否则获取公网 IP）
+        if args.dns_name:
+            print(f"正在解析 DNS 名称: {args.dns_name}")
+            public_ip = SecurityGroupUpdater.resolve_dns(args.dns_name, args.dns_server)
+            print(f"DNS 解析结果: {public_ip}")
+        else:
+            print("正在获取公网 IP 地址...")
+            public_ip = SecurityGroupUpdater.get_public_ip()
+            print(f"当前公网 IP 地址: {public_ip}")
+        
+        # 创建更新器
+        updater = SecurityGroupUpdater(args.region_id, args.endpoint)
+        
+        # 更新安全组规则
+        print(f"正在更新安全组规则...")
+        success = updater.update_security_group_rule(
+            args.security_group_id,
+            args.ip_protocol,
+            args.port_range,
+            public_ip,
+            args.description
+        )
+        
+        if success:
+            print("安全组规则更新成功！")
+            return 0
+        else:
+            print("安全组规则更新失败！")
+            return 1
+            
+    except UnretryableException as e:
+        print(f"网络异常: {e}")
+        return 1
+    except TeaException as e:
+        print(f"业务异常: {e}")
+        return 1
+    except Exception as e:
+        print(f"发生错误: {e}")
+        return 1
+
+
 def main():
     """主函数"""
     import argparse
+    
+    global _running
     
     parser = argparse.ArgumentParser(
         description='自动更新阿里云 ECS 安全组规则'
@@ -409,49 +476,49 @@ def main():
         '--dns-server',
         help='可选的 DNS 服务器地址（例如: 8.8.8.8），仅在使用 dnspython 库时有效'
     )
+    parser.add_argument(
+        '--interval',
+        type=int,
+        help='定时执行间隔（分钟），如果指定此参数，脚本将循环运行。例如: --interval 10 表示每 10 分钟执行一次'
+    )
     
     args = parser.parse_args()
     
-    try:
-        # 获取 IP 地址（优先使用 DNS 解析，否则获取公网 IP）
-        if args.dns_name:
-            print(f"正在解析 DNS 名称: {args.dns_name}")
-            public_ip = SecurityGroupUpdater.resolve_dns(args.dns_name, args.dns_server)
-            print(f"DNS 解析结果: {public_ip}")
-        else:
-            print("正在获取公网 IP 地址...")
-            public_ip = SecurityGroupUpdater.get_public_ip()
-            print(f"当前公网 IP 地址: {public_ip}")
+    # 注册信号处理器（用于优雅退出）
+    signal.signal(signal.SIGINT, signal_handler)
+    signal.signal(signal.SIGTERM, signal_handler)
+    
+    # 如果指定了间隔时间，则循环执行
+    if args.interval:
+        interval_seconds = args.interval * 60
+        print(f"定时模式：每 {args.interval} 分钟执行一次（按 Ctrl+C 退出）")
         
-        # 创建更新器
-        updater = SecurityGroupUpdater(args.region_id, args.endpoint)
-        
-        # 更新安全组规则
-        print(f"正在更新安全组规则...")
-        success = updater.update_security_group_rule(
-            args.security_group_id,
-            args.ip_protocol,
-            args.port_range,
-            public_ip,
-            args.description
-        )
-        
-        if success:
-            print("安全组规则更新成功！")
-            return 0
-        else:
-            print("安全组规则更新失败！")
-            return 1
+        while _running:
+            print(f"\n{'='*60}")
+            print(f"执行时间: {time.strftime('%Y-%m-%d %H:%M:%S')}")
+            print(f"{'='*60}")
             
-    except UnretryableException as e:
-        print(f"网络异常: {e}")
-        return 1
-    except TeaException as e:
-        print(f"业务异常: {e}")
-        return 1
-    except Exception as e:
-        print(f"发生错误: {e}")
-        return 1
+            result = run_update(args)
+            
+            if not _running:
+                break
+            
+            if result == 0:
+                print(f"\n下次执行时间: {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(time.time() + interval_seconds))}")
+            else:
+                print(f"\n更新失败，将在 {args.interval} 分钟后重试")
+            
+            # 等待指定时间，但每秒检查一次 _running 状态，以便快速响应退出信号
+            for _ in range(interval_seconds):
+                if not _running:
+                    break
+                time.sleep(1)
+        
+        print("\n已停止定时执行")
+        return 0
+    else:
+        # 单次执行模式
+        return run_update(args)
 
 
 if __name__ == '__main__':

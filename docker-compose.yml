@@ -23,7 +23,9 @@ services:
       - mongodb access from home
       - --dns-name
       - ${DNS_NAME}
-    restart: "no"
+      - --interval
+      - "10"
+    restart: unless-stopped
 
   ssh-rule:
     build: .
@@ -47,6 +49,8 @@ services:
       - ssh access from home
       - --dns-name
       - ${DNS_NAME}
-    restart: "no"
+      - --interval
+      - "10"
+    restart: unless-stopped
     depends_on:
       - mongodb-rule
