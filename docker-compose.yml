@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  mongodb-rule:
+    build: .
+    image: aliyun-ecs-rule:latest
+    environment:
+      - ALIBABA_CLOUD_ACCESS_KEY_ID=${ALIBABA_CLOUD_ACCESS_KEY_ID}
+      - ALIBABA_CLOUD_ACCESS_KEY_SECRET=${ALIBABA_CLOUD_ACCESS_KEY_SECRET}
+      - REGION_ID=${REGION_ID}
+      - SECURITY_GROUP_ID=${SECURITY_GROUP_ID}
+      - DNS_NAME=${DNS_NAME}
+    command:
+      - --region-id
+      - ${REGION_ID}
+      - --security-group-id
+      - ${SECURITY_GROUP_ID}
+      - --ip-protocol
+      - TCP
+      - --port-range
+      - 27017/27017
+      - --description
+      - mongodb access from home
+      - --dns-name
+      - ${DNS_NAME}
+    restart: "no"
+
+  ssh-rule:
+    build: .
+    image: aliyun-ecs-rule:latest
+    environment:
+      - ALIBABA_CLOUD_ACCESS_KEY_ID=${ALIBABA_CLOUD_ACCESS_KEY_ID}
+      - ALIBABA_CLOUD_ACCESS_KEY_SECRET=${ALIBABA_CLOUD_ACCESS_KEY_SECRET}
+      - REGION_ID=${REGION_ID}
+      - SECURITY_GROUP_ID=${SECURITY_GROUP_ID}
+      - DNS_NAME=${DNS_NAME}
+    command:
+      - --region-id
+      - ${REGION_ID}
+      - --security-group-id
+      - ${SECURITY_GROUP_ID}
+      - --ip-protocol
+      - TCP
+      - --port-range
+      - 22/22
+      - --description
+      - ssh access from home
+      - --dns-name
+      - ${DNS_NAME}
+    restart: "no"
+    depends_on:
+      - mongodb-rule

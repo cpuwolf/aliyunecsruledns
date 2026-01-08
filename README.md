@@ -79,6 +79,7 @@ python update_security_group.py \
 
 ### Build and Run
 
+**Using Docker directly:**
 ```bash
 # Build image
 docker build -t pyaliyun-ecs-rule .
@@ -92,6 +93,42 @@ docker run --rm \
   --security-group-id sg-xxxxxxxxxxxxx \
   --port-range 22/22
 ```
+
+**Using Docker Compose:**
+```bash
+# Create .env file with your credentials
+echo "ALIBABA_CLOUD_ACCESS_KEY_ID=your_access_key_id" > .env
+echo "ALIBABA_CLOUD_ACCESS_KEY_SECRET=your_access_key_secret" >> .env
+
+# Build and run all services
+docker-compose up --build
+
+# Or run in detached mode
+docker-compose up -d --build
+
+# View logs
+docker-compose logs
+
+# View logs for a specific service
+docker-compose logs mongodb-rule
+docker-compose logs ssh-rule
+
+# Follow logs in real-time
+docker-compose logs -f
+
+# Stop services
+docker-compose down
+```
+
+The `docker-compose.yml` file includes two services:
+- `mongodb-rule`: Updates MongoDB port (27017) rule
+- `ssh-rule`: Updates SSH port (22) rule
+
+Both services will:
+- Resolve the DNS name `www.msfs.vip` and update the same security group with different port rules
+- **Run automatically every 10 minutes** (scheduled task)
+- Execute immediately when started, then repeat every 10 minutes
+- Keep running in the background (use `restart: unless-stopped` policy)
 
 ## How It Works
 
